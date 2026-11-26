@@ -1,105 +1,63 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+const allowedOrigins = (Deno.env.get('ALLOWED_ORIGINS') || 'https://suse-df-web-web.vercel.app,http://localhost:5173')
+  .split(',').map((origin) => origin.trim()).filter(Boolean);
+
+const headersFor = (origin: string | null) => ({
+  'Access-Control-Allow-Origin': origin && allowedOrigins.includes(origin) ? origin : allowedOrigins[0],
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Vary': 'Origin',
+  'Content-Type': 'application/json'
+});
+
+const json = (body: unknown, status: number, origin: string | null) =>
+  new Response(JSON.stringify(body), { status, headers: headersFor(origin) });
 
 serve(async (req) => {
-  // Handle CORS preflight requests
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
+  const origin = req.headers.get('origin');
+  if (req.method === 'OPTIONS') return new Response('ok', { status: 204, headers: headersFor(origin) });
+  if (req.method !== 'POST') return json({ error: 'Método não permitido' }, 405, origin);
 
   try {
-    const { trigger_type, latitude, longitude, notes } = await req.json();
-
-    // 1. Validar Autenticação
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      throw new Error("Missing Authorization header");
+    if (!authHeader?.startsWith('Bearer ')) return json({ error: 'Autenticação obrigatória' }, 401, origin);
+
+    const body = await req.json();
+    const triggerType = body?.trigger_type === 'voice' ? 'voice' : 'button';
+    const latitude = Number(body?.latitude);
+    const longitude = Number(body?.longitude);
+    const notes = typeof body?.notes === 'string' ? body.notes.slice(0, 2000) : 'Acionado via SOS';
+
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      return json({ error: 'Coordenadas inválidas' }, 422, origin);
     }
 
-    // Criar cliente Supabase com contexto do usuário
-    const supabaseClient = createClient(
+    const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    // Obter usuário logado
-    const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
-    if (userError || !user) {
-      throw new Error("Invalid user token");
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) return json({ error: 'Token inválido' }, 401, origin);
+
+    const { data, error } = await supabase.rpc('trigger_emergency_rpc', {
+      p_trigger_type: triggerType,
+      p_latitude: latitude,
+      p_longitude: longitude,
+      p_notes: notes
+    });
+
+    if (error) {
+      console.error('[Emergency RPC]', error);
+      return json({ error: 'Não foi possível criar o chamado', code: 'RPC_FAILED' }, 500, origin);
     }
 
-    console.log(`[Emergency] Triggered by ${user.id} via ${trigger_type}`);
-
-    // 2. Auto-healing: Garantir que o usuário existe na tabela 'users'
-    // (Previne erro de Foreign Key se o usuário acabou de criar conta e o trigger falhou)
-    const { data: userProfile } = await supabaseClient
-        .from('users')
-        .select('id')
-        .eq('id', user.id)
-        .maybeSingle();
-    
-    if (!userProfile) {
-        console.warn(`[Auto-Healing] Creating profile for ${user.id}`);
-        await supabaseClient.from('users').insert([{
-            id: user.id,
-            email: user.email,
-            name: user.user_metadata?.name || 'Motorista (Auto)',
-            phone_number: user.user_metadata?.phone_number || '00000000000',
-            secret_word: 'socorro' // Default seguro
-        }]);
-    }
-
-    // 3. Criar o Alerta de Emergência
-    const { data: alertData, error: insertError } = await supabaseClient
-      .from('emergency_alerts')
-      .insert([
-        {
-          user_id: user.id,
-          status: 'active',
-          trigger_type: trigger_type || 'unknown',
-          initial_lat: latitude,
-          initial_lng: longitude,
-          notes: notes || 'Acionado via API Segura'
-        }
-      ])
-      .select()
-      .single();
-
-    if (insertError) {
-      console.error("[Database Error]", insertError);
-      throw insertError;
-    }
-
-    // 4. (Futuro) Disparar Notificações (SMS, Push, Webhook Policial)
-    // await sendSMSToEmergencyContacts(user.id, alertData.id);
-    console.log(`[Emergency] Alert created: ${alertData.id}`);
-
-    return new Response(
-      JSON.stringify({ 
-        success: true, 
-        alert: alertData,
-        message: "Emergency alert activated successfully" 
-      }),
-      { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200 
-      }
-    );
-
+    return json(data, 200, origin);
   } catch (error) {
-    console.error("[Emergency Error]", error);
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 400 
-      }
-    );
+    console.error('[Emergency Function]', error);
+    return json({ error: 'Pedido inválido' }, 400, origin);
   }
 });
