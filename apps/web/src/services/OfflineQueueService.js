@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { createEmergency } from './EmergencyService';
 
 const OFFLINE_QUEUE_KEY = 'suse_offline_alerts';
 
@@ -30,15 +31,14 @@ const OfflineQueueService = {
       try {
         console.log('[Offline] Tentando enviar alerta antigo:', item);
         
-        // Tenta enviar usando a mesma RPC do dashboard
-        const { data, error } = await supabase.rpc('trigger_emergency_rpc', {
-          p_trigger_type: item.trigger_type,
-          p_latitude: item.latitude,
-          p_longitude: item.longitude,
-          p_notes: item.notes + ' (Sincronizado Offline)'
+        const { data: { user } } = await supabase.auth.getUser();
+        const data = await createEmergency({
+          userId: user?.id,
+          triggerType: item.trigger_type,
+          latitude: item.latitude,
+          longitude: item.longitude,
+          notes: item.notes + ' (Sincronizado Offline)'
         });
-
-        if (error) throw error;
         
         console.log('[Offline] Alerta sincronizado com sucesso!', data);
         

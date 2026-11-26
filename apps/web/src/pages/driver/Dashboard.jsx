@@ -8,6 +8,7 @@ import TrackingMap from '../../components/map/TrackingMap';
 import VoiceEmergencyListener from '../../components/voice/VoiceEmergencyListener';
 import IraDebugPanel from '../../components/debug/IraDebugPanel';
 import OfflineQueueService from '../../services/OfflineQueueService';
+import { createEmergency } from '../../services/EmergencyService';
 
 import { GeofenceButton, MenuButton, SOSButton, DashboardStyles } from '../../components/dashboard/DashboardButtons';
 import { VoiceModeButtons } from '../../components/dashboard/VoiceModeButtons';
@@ -383,36 +384,13 @@ export default function DriverDashboard() {
           return;
       }
 
-      // NOVO: Usar RPC V2
-      const { data: result, error: rpcError } = await supabase.rpc('trigger_emergency_rpc', {
-        p_trigger_type: trigger === 'voice' ? 'voice' : 'button',
-        p_latitude: latitude,
-        p_longitude: longitude,
-        p_notes: notes
+      const result = await createEmergency({
+        userId: user.id,
+        triggerType: trigger,
+        latitude,
+        longitude,
+        notes
       });
-
-      if (rpcError) {
-        console.error("RPC Error:", rpcError);
-        
-        // Se o erro for de rede (fetch failed), salva na fila
-        if (rpcError.message && (rpcError.message.includes('fetch') || rpcError.message.includes('network'))) {
-             OfflineQueueService.enqueueAlert({
-                  trigger_type: trigger === 'voice' ? 'voice' : 'button',
-                  latitude,
-                  longitude,
-                  notes: 'Falha de rede no envio (Fallback Offline)'
-             });
-             setIsEmergencyActive(true);
-             alert("Erro de conexão. Alerta salvo para envio automático.");
-             return;
-        }
-
-        // --- CORREÇÃO: Remover "await" desnecessário e garantir que a função existe ---
-        // handleSOSFallback já está definida no escopo do componente
-        return handleSOSFallback(trigger, latitude, longitude, notes);
-      }
-      
-      // ... (restante do código de sucesso)
 
       
       // Se o backend disser que já existe, usamos o alerta existente
@@ -447,45 +425,6 @@ export default function DriverDashboard() {
       console.error("Erro ao acionar SOS:", error);
       alert('Erro ao enviar SOS: ' + error.message);
     }
-  };
-
-  // Fallback para inserção direta se a Edge Function falhar
-  const handleSOSFallback = async (trigger, latitude, longitude, notes = null) => {
-      // 1. Auto-healing: Garantir perfil
-      const { data: userProfile } = await supabase.from('users').select('id').eq('id', user.id).maybeSingle();
-      if (!userProfile) {
-         await supabase.from('users').insert([{
-             id: user.id, email: user.email, 
-             name: user.user_metadata?.name || 'Motorista', 
-             phone_number: user.user_metadata?.phone_number || '00000000000',
-             secret_word: 'socorro'
-         }]);
-      }
-
-      const finalNotes = notes || ((trigger === 'voice' ? 'Acionado por comando de voz' : 'Acionado via botão SOS') + ' (Fallback)');
-
-      const { data, error } = await supabase
-        .from('emergency_alerts')
-        .insert([{
-            user_id: user.id,
-            status: 'active',
-            trigger_type: trigger === 'voice' ? 'voice' : 'button',
-            initial_lat: latitude,
-            initial_lng: longitude,
-            notes: finalNotes
-        }])
-        .select().single();
-
-      if (error) throw error;
-      
-      setActiveAlertId(data.id);
-      setIsEmergencyActive(true);
-      setTerminationStatus('idle');
-      
-      const interval = setInterval(() => sendLocationUpdate(data.id), 5000);
-      setTrackingId(interval);
-      
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   };
 
   const handleTerminationPhoto = (e) => {

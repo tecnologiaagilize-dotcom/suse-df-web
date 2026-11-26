@@ -8,6 +8,7 @@ import TrackingMap from '../../components/map/TrackingMap';
 import VoiceEmergencyListener from '../../components/voice/VoiceEmergencyListener';
 import IraDebugPanel from '../../components/debug/IraDebugPanel';
 import OfflineQueueService from '../../services/OfflineQueueService';
+import { createEmergency } from '../../services/EmergencyService';
 import AudioStreamingService from '../../services/AudioStreamingService';
 import { AudioLiveService } from '../../services/audio/AudioLiveService'; // Import AudioLive
 import GeofenceModal from '../../components/GeofenceModal';
@@ -397,32 +398,13 @@ export default function PassengerDashboard() {
           return;
       }
 
-      // NOVO: Usar RPC V2
-      const { data: result, error: rpcError } = await supabase.rpc('trigger_emergency_rpc', {
-        p_trigger_type: trigger === 'voice' ? 'voice' : 'button',
-        p_latitude: latitude,
-        p_longitude: longitude,
-        p_notes: notes
+      const result = await createEmergency({
+        userId: user.id,
+        triggerType: trigger,
+        latitude,
+        longitude,
+        notes
       });
-
-      if (rpcError) {
-        console.error("RPC Error:", rpcError);
-        
-        // Se o erro for de rede (fetch failed), salva na fila
-        if (rpcError.message && (rpcError.message.includes('fetch') || rpcError.message.includes('network'))) {
-             OfflineQueueService.enqueueAlert({
-                  trigger_type: trigger === 'voice' ? 'voice' : 'button',
-                  latitude,
-                  longitude,
-                  notes: 'Falha de rede no envio (Fallback Offline)'
-             });
-             setIsEmergencyActive(true);
-             alert("Erro de conexão. Alerta salvo para envio automático.");
-             return;
-        }
-
-        return await handleSOSFallback(trigger, latitude, longitude, notes);
-      }
       
       if (result.already_active) {
           setActiveAlertId(result.alert.id);

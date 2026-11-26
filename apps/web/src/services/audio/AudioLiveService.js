@@ -1,6 +1,7 @@
 // Serviço de Gerenciamento de Áudio Live (WebRTC + Gravação Local)
 import { supabase } from '../../lib/supabase';
 import { io } from 'socket.io-client';
+import { recordMonitoringEvent } from '../EmergencyService';
 
 // URL do servidor de sinalização (Railway) - Configurada via variável de ambiente
 const SIGNALING_SERVER_URL = import.meta.env.VITE_SIGNALING_SERVER_URL || 'https://suse-df-web-production.up.railway.app';
@@ -14,6 +15,7 @@ export class AudioLiveService {
         this.chunks = [];
         this.stream = null;
         this.sessionId = null;
+        this.sessionToken = null;
         this.sessionExpiresAt = null;
         this.intervalId = null;
         this.socket = null; // Socket.IO Client
@@ -46,10 +48,22 @@ export class AudioLiveService {
             // 6. Configurar renovação automática (T-3min)
             this.setupRenewalCheck(occ.id);
 
+            recordMonitoringEvent({
+                alertId: this.sosEventId,
+                eventType: 'audio_session_started',
+                payload: { occurrenceId: occ.id, sessionId: this.sessionId }
+            });
+
             return { stream: this.stream, sessionId: this.sessionId };
 
         } catch (err) {
             console.error('Erro ao iniciar Audio Live:', err);
+            recordMonitoringEvent({
+                alertId: this.sosEventId,
+                eventType: 'audio_session_failed',
+                severity: 'warning',
+                payload: { message: err?.message || String(err) }
+            });
             throw err;
         }
     }
@@ -60,7 +74,8 @@ export class AudioLiveService {
                 transports: ['websocket'],
                 query: {
                     occurrence_id: occurrenceId,
-                    session_token: this.sessionId
+                    session_id: this.sessionId,
+                    session_token: this.sessionToken
                 }
             });
 
@@ -85,7 +100,8 @@ export class AudioLiveService {
         if (this.socket) {
             this.socket.emit('join_room', { 
                 occurrence_id: occurrenceId,
-                session_token: this.sessionId
+                session_id: this.sessionId,
+                session_token: this.sessionToken
             });
         }
     }
@@ -107,6 +123,7 @@ export class AudioLiveService {
         if (error) throw error;
         
         this.sessionId = session.id;
+        this.sessionToken = session.session_token;
         this.sessionExpiresAt = new Date(expiresAt);
         console.log(`Nova sessão de áudio iniciada: ${this.sessionId} (Expira em: ${this.sessionExpiresAt})`);
     }
@@ -176,6 +193,12 @@ export class AudioLiveService {
         if (this.socket) {
             this.socket.disconnect();
         }
+
+        recordMonitoringEvent({
+            alertId: this.sosEventId,
+            eventType: 'audio_session_stopped',
+            payload: { sessionId: this.sessionId }
+        });
         
         // Atualizar status no banco para closed
         // ...
@@ -183,6 +206,9 @@ export class AudioLiveService {
     }
 
     generateSessionToken() {
-        return Math.random().toString(36).substring(2) + Date.now().toString(36);
+        if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+        const bytes = new Uint8Array(24);
+        globalThis.crypto?.getRandomValues?.(bytes);
+        return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('') || `${Date.now()}-${Math.random()}`;
     }
 }
