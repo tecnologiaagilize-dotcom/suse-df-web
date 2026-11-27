@@ -442,7 +442,8 @@ export default function Dashboard() {
                   .rpc('generate_share_link', { 
                       p_alert_id: selectedAlertForShare.id,
                       p_agent_phone: agent.phone,
-                      p_agent_name: agent.name
+                      p_agent_name: agent.name,
+                      p_expires_in_hours: 4
                   });
 
               if (error) {
