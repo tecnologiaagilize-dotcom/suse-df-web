@@ -45,6 +45,13 @@ export default function VoiceEmergencyListener({
   const isAnalyzingRef = useRef(isAnalyzing);
   const analysisLoopRef = useRef(null); // Ref para o loop de análise IRA
   const isMountedRef = useRef(true);
+  const isActiveRef = useRef(isActive);
+  const isListeningRef = useRef(false);
+  const recognitionRestartTimerRef = useRef(null);
+  const recognitionKeepAliveRef = useRef(null);
+  const recognitionStartingRef = useRef(false);
+  const recognitionStartedAtRef = useRef(0);
+  const recognitionBackoffRef = useRef(350);
   
   // AudioWorklet Refs
   const audioContextRef = useRef(null);
@@ -65,6 +72,10 @@ export default function VoiceEmergencyListener({
       onTranscriptChangeRef.current = onTranscriptChange;
       onAnalysisUpdateRef.current = onAnalysisUpdate;
   }, [onTranscriptChange, onAnalysisUpdate]);
+
+  useEffect(() => {
+      isActiveRef.current = isActive;
+  }, [isActive]);
 
   useEffect(() => {
       emergencyPhraseRef.current = emergencyPhrase;
@@ -464,6 +475,17 @@ export default function VoiceEmergencyListener({
 
       // 0. Stop Recognizer (Prioridade 0)
       phraseTriggeredRef.current = true;
+      isActiveRef.current = false;
+      isListeningRef.current = false;
+      recognitionStartingRef.current = false;
+      if (recognitionRestartTimerRef.current) {
+          clearTimeout(recognitionRestartTimerRef.current);
+          recognitionRestartTimerRef.current = null;
+      }
+      if (recognitionKeepAliveRef.current) {
+          clearInterval(recognitionKeepAliveRef.current);
+          recognitionKeepAliveRef.current = null;
+      }
       if (recognitionRef.current) {
           try { recognitionRef.current.stop(); } catch(e){}
           recognitionRef.current = null;
@@ -511,13 +533,29 @@ export default function VoiceEmergencyListener({
       console.log("[IRA-SUSI Shutdown] Sequência concluída.");
   };
 
+  function scheduleRecognitionRestart(delay = recognitionBackoffRef.current) {
+      if (!isMountedRef.current || !isActiveRef.current || phraseTriggeredRef.current || speechRecognitionBlockedRef.current || recognitionStartingRef.current) return;
+      if (recognitionRestartTimerRef.current) return;
+
+      const safeDelay = Math.min(Math.max(delay, 250), 10000);
+      recognitionRestartTimerRef.current = window.setTimeout(() => {
+          recognitionRestartTimerRef.current = null;
+          if (!isMountedRef.current || !isActiveRef.current || phraseTriggeredRef.current || speechRecognitionBlockedRef.current) return;
+          startPhraseRecognition();
+      }, safeDelay);
+      recognitionBackoffRef.current = Math.min(Math.round(safeDelay * 1.5), 10000);
+  }
+
   const startPhraseRecognition = () => {
+      if (!isActiveRef.current || phraseTriggeredRef.current || speechRecognitionBlockedRef.current || recognitionStartingRef.current) return;
+
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
           setError('O reconhecimento de voz não é suportado neste navegador. Use o botão SOS.');
           return;
       }
 
+      recognitionStartingRef.current = true;
       if (recognitionRef.current) {
           try { recognitionRef.current.stop(); } catch (e) {}
       }
@@ -533,6 +571,10 @@ export default function VoiceEmergencyListener({
       recognitionRef.current = recognition;
 
       recognition.onstart = () => {
+          recognitionStartingRef.current = false;
+          recognitionStartedAtRef.current = Date.now();
+          recognitionBackoffRef.current = 350;
+          isListeningRef.current = true;
           setIsListening(true);
           setError('');
       };
@@ -587,30 +629,39 @@ export default function VoiceEmergencyListener({
       recognition.onerror = (event) => {
           if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
               speechRecognitionBlockedRef.current = true;
+              recognitionStartingRef.current = false;
+              isListeningRef.current = false;
               setError('Permissão de microfone/reconhecimento de voz negada. Use o botão SOS.');
               setIsListening(false);
           } else if (event.error === 'audio-capture') {
+              recognitionStartingRef.current = false;
+              isListeningRef.current = false;
               setError('O reconhecimento não conseguiu aceder ao microfone. Feche outras aplicações de áudio e tente novamente.');
               setIsListening(false);
+              scheduleRecognitionRestart(2000);
           } else if (event.error === 'network') {
               setError('Reconhecimento de fala sem ligação. A tentar novamente…');
+              scheduleRecognitionRestart(1500);
+          } else {
+              // no-speech, aborted e erros temporários são normais em sessões longas.
+              scheduleRecognitionRestart(700);
           }
       };
 
       recognition.onend = () => {
+          recognitionStartingRef.current = false;
+          isListeningRef.current = false;
           setIsListening(false);
-          if (isActive && !phraseTriggeredRef.current && !speechRecognitionBlockedRef.current && recognitionRef.current === recognition) {
-              window.setTimeout(() => {
-                  if (isActive && !phraseTriggeredRef.current && !speechRecognitionBlockedRef.current && recognitionRef.current === recognition) {
-                      try { recognition.start(); } catch (e) {}
-                  }
-              }, 350);
+          if (isActiveRef.current && !phraseTriggeredRef.current && !speechRecognitionBlockedRef.current && recognitionRef.current === recognition) {
+              scheduleRecognitionRestart(350);
           }
       };
 
       try {
           recognition.start();
       } catch (e) {
+          recognitionStartingRef.current = false;
+          scheduleRecognitionRestart(700);
           setError(`Não foi possível iniciar o reconhecimento de voz: ${e.message}`);
       }
   };
@@ -700,8 +751,9 @@ export default function VoiceEmergencyListener({
     };
 
     // Hook para inicializar/parar baseado em isActive e registrar listener
-    useEffect(() => {
-        if (isActive) {
+  useEffect(() => {
+      isActiveRef.current = isActive;
+      if (isActive) {
             setAudioCoreReady(false); // Reset flag
             initAudioCore();
             window.addEventListener('voice-analysis-result', handleVoiceAnalysisResult);
@@ -714,7 +766,35 @@ export default function VoiceEmergencyListener({
             window.removeEventListener('voice-analysis-result', handleVoiceAnalysisResult);
             stopAudioCore();
         };
-    }, [isActive]);
+  }, [isActive]);
+
+  // O Web Speech encerra sessões longas em alguns browsers, mesmo com
+  // continuous=true. Este keep-alive renova a sessão periodicamente e
+  // recupera AudioContext suspenso sem desligar o monitoramento da jornada.
+  useEffect(() => {
+      if (!isActive) return undefined;
+
+      const keepAlive = window.setInterval(() => {
+          if (!isMountedRef.current || !isActiveRef.current || phraseTriggeredRef.current || speechRecognitionBlockedRef.current) return;
+
+          if (audioContextRef.current?.state === 'suspended') {
+              audioContextRef.current.resume().catch(() => {});
+          }
+
+          if (isListeningRef.current && recognitionStartedAtRef.current > 0 && Date.now() - recognitionStartedAtRef.current > 45000) {
+              // Renovação preventiva: onend agenda a próxima sessão.
+              try { recognitionRef.current?.stop(); } catch (e) {}
+          } else if (!recognitionRef.current || !isListeningRef.current) {
+              startPhraseRecognition();
+          }
+      }, 15000);
+
+      recognitionKeepAliveRef.current = keepAlive;
+      return () => {
+          window.clearInterval(keepAlive);
+          if (recognitionKeepAliveRef.current === keepAlive) recognitionKeepAliveRef.current = null;
+      };
+  }, [isActive]);
 
   // Notificar pai sobre mudanças de status
   useEffect(() => {
@@ -731,26 +811,6 @@ export default function VoiceEmergencyListener({
   useEffect(() => {
     isAnalyzingRef.current = isAnalyzing;
   }, [isAnalyzing]);
-
-  // CORREÇÃO 1: Reiniciar reconhecimento automaticamente quando a análise terminar
-  useEffect(() => {
-    // Executa apenas se parou de analisar, está ativo e não está ouvindo
-    if (!isAnalyzing && isActive && recognitionRef.current && !isListening) {
-      const timer = setTimeout(() => {
-          try {
-             // Tenta iniciar se ainda estivermos no estado correto
-             if (!isAnalyzingRef.current && recognitionRef.current) {
-                // recognitionRef.current.start(); // --- DESATIVADO PARA TESTE DE CONFLITO ---
-                console.log("[Voice] Reinício automático bloqueado (Modo Teste v1.3.38)");
-             }
-          } catch (e) {
-             // Ignora erro se já estiver rodando
-          }
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAnalyzing, isActive]); // Não incluímos isListening para evitar conflito com onend
 
   /* 
   // --- WEB SPEECH API (SEMANTIC ANALYSIS) ---
