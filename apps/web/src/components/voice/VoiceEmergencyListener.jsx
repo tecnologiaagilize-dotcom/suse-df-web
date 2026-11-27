@@ -53,7 +53,9 @@ export default function VoiceEmergencyListener({
   const emergencyPhraseRef = useRef(emergencyPhrase);
   const onEmergencyDetectedRef = useRef(onEmergencyDetected);
   const speechBufferRef = useRef('');
+  const finalSpeechRef = useRef('');
   const phraseTriggeredRef = useRef(false);
+  const speechRecognitionBlockedRef = useRef(false);
   
   // Callback Refs (para evitar reinício do efeito)
   const onTranscriptChangeRef = useRef(onTranscriptChange);
@@ -445,7 +447,8 @@ export default function VoiceEmergencyListener({
           
           clearTimeout(safetyTimer); // Cancela timeout se sucesso
           setAudioCoreReady(true); // Libera SpeechRecognition
-          setIsListening(true); // [FIX] Define como ouvindo pois o Audio Core está ativo (Modo Acústico)
+          // isListening só é confirmado pelo evento onstart do SpeechRecognition.
+          // AudioContext activo apenas prova que há métricas acústicas.
 
       } catch (err) {
           console.error("Falha ao iniciar Audio Core v2:", err);
@@ -524,7 +527,9 @@ export default function VoiceEmergencyListener({
       recognition.interimResults = true;
       recognition.lang = 'pt-BR';
       speechBufferRef.current = '';
+      finalSpeechRef.current = '';
       phraseTriggeredRef.current = false;
+      speechRecognitionBlockedRef.current = false;
       recognitionRef.current = recognition;
 
       recognition.onstart = () => {
@@ -533,12 +538,17 @@ export default function VoiceEmergencyListener({
       };
 
       recognition.onresult = (event) => {
-          let newText = '';
+          let interimText = '';
           for (let i = event.resultIndex; i < event.results.length; i += 1) {
-              newText += ` ${event.results[i][0].transcript}`;
+              const resultText = event.results[i][0]?.transcript || '';
+              if (event.results[i].isFinal) {
+                  finalSpeechRef.current = `${finalSpeechRef.current} ${resultText}`.slice(-240);
+              } else {
+                  interimText += ` ${resultText}`;
+              }
           }
 
-          const normalizedText = normalizePhrase(`${speechBufferRef.current} ${newText}`).slice(-240);
+          const normalizedText = normalizePhrase(`${finalSpeechRef.current} ${interimText}`).slice(-240);
           speechBufferRef.current = normalizedText;
           setTranscript(normalizedText);
           onTranscriptChangeRef.current?.(normalizedText.slice(-100));
@@ -576,16 +586,22 @@ export default function VoiceEmergencyListener({
 
       recognition.onerror = (event) => {
           if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+              speechRecognitionBlockedRef.current = true;
               setError('Permissão de microfone/reconhecimento de voz negada. Use o botão SOS.');
               setIsListening(false);
+          } else if (event.error === 'audio-capture') {
+              setError('O reconhecimento não conseguiu aceder ao microfone. Feche outras aplicações de áudio e tente novamente.');
+              setIsListening(false);
+          } else if (event.error === 'network') {
+              setError('Reconhecimento de fala sem ligação. A tentar novamente…');
           }
       };
 
       recognition.onend = () => {
           setIsListening(false);
-          if (isActive && !phraseTriggeredRef.current && recognitionRef.current === recognition) {
+          if (isActive && !phraseTriggeredRef.current && !speechRecognitionBlockedRef.current && recognitionRef.current === recognition) {
               window.setTimeout(() => {
-                  if (isActive && !phraseTriggeredRef.current && recognitionRef.current === recognition) {
+                  if (isActive && !phraseTriggeredRef.current && !speechRecognitionBlockedRef.current && recognitionRef.current === recognition) {
                       try { recognition.start(); } catch (e) {}
                   }
               }, 350);
