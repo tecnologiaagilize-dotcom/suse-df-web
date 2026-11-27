@@ -92,6 +92,7 @@ export default function Dashboard() {
   const [selectedAgents, setSelectedAgents] = useState([]);
   const [generatedLinks, setGeneratedLinks] = useState([]); // Array de { name, phone, link }
   const [copiedLink, setCopiedLink] = useState('');
+  const [shareError, setShareError] = useState('');
   const [agents, setAgents] = useState([]);
   const [filteredAgents, setFilteredAgents] = useState([]); // Novo estado para filtro
   const [filterUnit, setFilterUnit] = useState(''); // Estado do filtro de unidade
@@ -405,6 +406,7 @@ export default function Dashboard() {
       setSelectedAgents([]);
       setGeneratedLinks([]);
       setCopiedLink('');
+      setShareError('');
       setShowShareSelectionModal(true);
       fetchAgents(); // Recarregar para garantir dados frescos
   };
@@ -423,13 +425,18 @@ export default function Dashboard() {
       if (selectedAgents.length === 0) return;
       setLoadingShare(true);
       setGeneratedLinks([]);
+      setShareError('');
 
       const links = [];
+      const failures = [];
 
       try {
           for (const agentId of selectedAgents) {
               const agent = agents.find(a => a.id === agentId);
-              if (!agent) continue;
+              if (!agent) {
+                  failures.push('Chefe de viatura não encontrado na lista actual.');
+                  continue;
+              }
 
               const { data: token, error } = await supabase
                   .rpc('generate_share_link', { 
@@ -440,6 +447,12 @@ export default function Dashboard() {
 
               if (error) {
                   console.error(`Erro ao gerar para ${agent.name}:`, error);
+                  failures.push(`${agent.name}: ${error.message}`);
+                  continue;
+              }
+
+              if (!token || typeof token !== 'string') {
+                  failures.push(`${agent.name}: o Supabase não devolveu um token válido.`);
                   continue;
               }
 
@@ -452,8 +465,14 @@ export default function Dashboard() {
               });
           }
           setGeneratedLinks(links);
+          if (failures.length > 0) {
+              setShareError(
+                  `${failures.join(' | ')} Execute a migração backend/fix_police_live_link.sql no SQL Editor do Supabase e tente novamente.`
+              );
+          }
       } catch (err) {
-          alert('Erro ao gerar links: ' + err.message);
+          console.error('Erro ao gerar links:', err);
+          setShareError(`Erro ao gerar links: ${err.message}`);
       } finally {
           setLoadingShare(false);
       }
@@ -983,6 +1002,12 @@ export default function Dashboard() {
                   </div>
                   
                   <div className="flex-1 overflow-hidden flex flex-col p-6">
+                      {shareError && (
+                          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                              <p className="font-bold">Não foi possível criar o link.</p>
+                              <p className="mt-1 break-words">{shareError}</p>
+                          </div>
+                      )}
                       {generatedLinks.length > 0 ? (
                           <div className="space-y-4 overflow-y-auto flex-1">
                               <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-center gap-3">
