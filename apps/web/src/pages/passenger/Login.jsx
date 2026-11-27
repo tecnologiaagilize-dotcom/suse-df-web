@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, User, Lock, Video } from 'lucide-react';
+import { AlertCircle, ArrowRight, Lock, User, Video } from 'lucide-react';
 import FaceLogin from '../../components/face-auth/FaceLogin';
+import AuthPortalShell from '../../components/auth/AuthPortalShell';
 
 export default function PassengerLogin() {
   const [email, setEmail] = useState('');
@@ -13,11 +14,8 @@ export default function PassengerLogin() {
   const { signIn, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  // Redirect if already logged in
   React.useEffect(() => {
-    if (user && !authLoading) {
-      navigate('/passenger/dashboard');
-    }
+    if (user && !authLoading) navigate('/passenger/dashboard');
   }, [user, authLoading, navigate]);
 
   const handleLogin = async (e) => {
@@ -25,138 +23,46 @@ export default function PassengerLogin() {
     try {
       setError('');
       setLoading(true);
-      console.log('Tentando login passageiro com:', email);
-      const { user } = await signIn(email, password);
-      
-      // Armazenar end_token se disponível nos metadados
-      if (user?.user_metadata?.end_token) {
-          localStorage.setItem('end_token', user.user_metadata.end_token);
-      } else {
-          localStorage.removeItem('end_token');
-      }
-
+      const { user: authenticatedUser } = await signIn(email, password);
+      if (authenticatedUser?.user_metadata?.end_token) localStorage.setItem('end_token', authenticatedUser.user_metadata.end_token);
+      else localStorage.removeItem('end_token');
       navigate('/passenger/dashboard');
-    } catch (error) {
-      setError('Falha ao fazer login: ' + error.message);
+    } catch (loginError) {
+      setError('Não foi possível iniciar a sessão: ' + loginError.message);
     } finally {
       setLoading(false);
     }
   };
 
   const handleFaceVerified = (verified) => {
-    if (verified) {
-      console.log('Face reconhecida com sucesso.');
-      // Simulando recuperação de token salvo ou sessão
-      // Na prática, a verificação facial retornaria um token de sessão do backend
-      navigate('/passenger/dashboard');
-    }
+    if (verified) navigate('/passenger/dashboard');
   };
 
-  // Efeito para sugerir biometria se já tiver usado antes
   React.useEffect(() => {
-      const bioEnabled = localStorage.getItem('bio_enabled_passenger');
-      if (bioEnabled === 'true') {
-          setUseFaceLogin(true);
-      }
+    if (localStorage.getItem('bio_enabled_passenger') === 'true') setUseFaceLogin(true);
   }, []);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
-      <div className="max-w-md w-full space-y-8 bg-white p-8 rounded-xl shadow-lg relative">
-        <button 
-            onClick={() => navigate('/')} 
-            className="absolute top-4 left-4 text-gray-400 hover:text-gray-600 text-sm flex items-center gap-1"
-        >
-            ← Voltar
-        </button>
+    <AuthPortalShell role="passenger" title="Entrar no portal" subtitle="Conecte-se ao seu espaço de protecção e assistência SUSE." onBack={() => navigate('/')}>
+      {error && <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><span>{error}</span></div>}
 
-        <div className="text-center">
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            Login Passageiro
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600 flex flex-col items-center">
-            <span className="font-mono font-bold bg-gray-100 px-2 py-1 rounded mb-1">SUSE-v1.3.38</span>
-            <span>Sistema Unificado de Socorro e Emergência</span>
-            <span className="text-[10px] text-gray-400 mt-1">Deploy: {new Date().toLocaleTimeString()}</span>
-          </p>
-        </div>
-
-        {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative flex items-center">
-            <AlertCircle className="w-5 h-5 mr-2" />
-            <span className="block sm:inline">{error}</span>
-          </div>
-        )}
-
-        {!useFaceLogin ? (
-          <form className="mt-8 space-y-6" onSubmit={handleLogin}>
-            <div className="rounded-md shadow-sm -space-y-px">
-              <div className="relative">
-                <User className="absolute top-3 left-3 h-5 w-5 text-gray-400" />
-                <input
-                  type="email"
-                  required
-                  className="appearance-none rounded-none relative block w-full px-10 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-red-500 focus:border-red-500 focus:z-10 sm:text-sm"
-                  placeholder="Email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <div className="relative">
-                <Lock className="absolute top-3 left-3 h-5 w-5 text-gray-400" />
-                <input
-                  type="password"
-                  required
-                  className="appearance-none rounded-none relative block w-full px-10 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-red-500 focus:border-red-500 focus:z-10 sm:text-sm"
-                  placeholder="Senha"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50"
-              >
-                {loading ? 'Entrando...' : 'Entrar'}
-              </button>
-            </div>
-            
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => setUseFaceLogin(true)}
-                className="flex items-center justify-center w-full text-sm text-gray-600 hover:text-gray-900"
-              >
-                <Video className="w-4 h-4 mr-2" />
-                Entrar com Reconhecimento Facial
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between text-sm">
-              <Link to="/passenger/register" className="font-medium text-red-600 hover:text-red-500">
-                Criar conta
-              </Link>
-              <Link to="/forgot-password" className="font-medium text-red-600 hover:text-red-500">
-                Esqueci a senha
-              </Link>
-            </div>
-          </form>
-        ) : (
-          <div className="space-y-4">
-            <FaceLogin onFaceVerified={handleFaceVerified} />
-            <button
-              onClick={() => setUseFaceLogin(false)}
-              className="w-full text-center text-sm text-gray-600 hover:text-gray-900"
-            >
-              Voltar para login com senha
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+      {!useFaceLogin ? (
+        <form className="space-y-5" onSubmit={handleLogin}>
+          <label className="block text-sm font-semibold text-slate-700">
+            Email de acesso
+            <div className="relative mt-2"><User className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" /><input type="email" required autoComplete="email" placeholder="nome@exemplo.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-red-500 focus:bg-white focus:ring-4 focus:ring-red-100" /></div>
+          </label>
+          <label className="block text-sm font-semibold text-slate-700">
+            Palavra-passe
+            <div className="relative mt-2"><Lock className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" /><input type="password" required autoComplete="current-password" placeholder="Introduza a sua palavra-passe" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-red-500 focus:bg-white focus:ring-4 focus:ring-red-100" /></div>
+          </label>
+          <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c9232d] px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-red-900/20 transition hover:bg-[#aa1e27] focus:outline-none focus:ring-4 focus:ring-red-200 disabled:cursor-not-allowed disabled:opacity-60">{loading ? 'A validar acesso...' : 'Entrar no portal'}{!loading && <ArrowRight className="h-4 w-4" />}</button>
+          <button type="button" onClick={() => setUseFaceLogin(true)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"><Video className="h-4 w-4" /> Usar reconhecimento facial</button>
+          <div className="flex items-center justify-between border-t border-slate-100 pt-5 text-sm"><Link to="/passenger/register" className="font-bold text-slate-700 hover:text-red-600">Criar conta</Link><Link to="/forgot-password" className="font-semibold text-red-600 hover:text-red-700">Recuperar acesso</Link></div>
+        </form>
+      ) : (
+        <div className="space-y-5"><FaceLogin onFaceVerified={handleFaceVerified} /><button onClick={() => setUseFaceLogin(false)} className="w-full text-center text-sm font-semibold text-slate-500 hover:text-slate-900">Voltar para acesso com palavra-passe</button></div>
+      )}
+    </AuthPortalShell>
   );
 }

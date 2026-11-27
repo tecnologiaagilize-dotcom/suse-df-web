@@ -91,6 +91,7 @@ export default function Dashboard() {
   const [selectedAlertForShare, setSelectedAlertForShare] = useState(null);
   const [selectedAgents, setSelectedAgents] = useState([]);
   const [generatedLinks, setGeneratedLinks] = useState([]); // Array de { name, phone, link }
+  const [copiedLink, setCopiedLink] = useState('');
   const [agents, setAgents] = useState([]);
   const [filteredAgents, setFilteredAgents] = useState([]); // Novo estado para filtro
   const [filterUnit, setFilterUnit] = useState(''); // Estado do filtro de unidade
@@ -403,6 +404,7 @@ export default function Dashboard() {
       setSelectedAlertForShare(alert);
       setSelectedAgents([]);
       setGeneratedLinks([]);
+      setCopiedLink('');
       setShowShareSelectionModal(true);
       fetchAgents(); // Recarregar para garantir dados frescos
   };
@@ -460,6 +462,29 @@ export default function Dashboard() {
   const sendToWhatsApp = (phone, link) => {
       const text = `Acompanhe a localização em tempo real da viatura/ocorrência: ${link}`;
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  const copyShareLink = async (link) => {
+      try {
+          if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(link);
+          } else {
+              const textArea = document.createElement('textarea');
+              textArea.value = link;
+              textArea.setAttribute('readonly', '');
+              textArea.style.position = 'fixed';
+              textArea.style.opacity = '0';
+              document.body.appendChild(textArea);
+              textArea.select();
+              document.execCommand('copy');
+              document.body.removeChild(textArea);
+          }
+          setCopiedLink(link);
+          window.setTimeout(() => setCopiedLink(current => current === link ? '' : current), 2500);
+      } catch (err) {
+          console.error('Erro ao copiar link:', err);
+          alert('Não foi possível copiar o link. Seleccione-o manualmente e copie-o.');
+      }
   };
 
   const fetchAlerts = async () => {
@@ -970,17 +995,29 @@ export default function Dashboard() {
                               
                               <div className="grid gap-3">
                                   {generatedLinks.map((item, idx) => (
-                                      <div key={idx} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm flex items-center justify-between">
-                                          <div>
+                                      <div key={idx} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm flex flex-col gap-3">
+                                          <div className="min-w-0">
                                               <p className="font-bold text-gray-900">{item.name}</p>
                                               <p className="text-xs text-gray-500">{item.phone}</p>
+                                              <p className="mt-2 text-xs text-blue-800 bg-blue-50 border border-blue-100 rounded p-2 break-all select-all" title="Link de geolocalização em tempo real">
+                                                  {item.link}
+                                              </p>
                                           </div>
+                                          <div className="flex flex-wrap items-center justify-end gap-2">
+                                              <button
+                                                  onClick={() => copyShareLink(item.link)}
+                                                  className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors shadow-sm ${copiedLink === item.link ? 'bg-green-600 text-white' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+                                              >
+                                                  {copiedLink === item.link ? <CheckCircle size={16} /> : <Copy size={16} />}
+                                                  {copiedLink === item.link ? 'Copiado' : 'Copiar link'}
+                                              </button>
                                           <button 
                                               onClick={() => sendToWhatsApp(item.phone, item.link)}
                                               className="flex items-center gap-2 bg-[#25D366] text-white px-4 py-2 rounded-lg hover:bg-[#128C7E] font-medium transition-colors shadow-sm"
                                           >
                                               <Share2 size={16} /> Enviar WhatsApp
                                           </button>
+                                          </div>
                                       </div>
                                   ))}
                               </div>
@@ -1132,46 +1169,52 @@ export default function Dashboard() {
                     e.preventDefault();
                     setSavingAgent(true);
                     try {
-                        let error;
-                        
+                        const normalizedPhone = newAgent.phone.startsWith('55')
+                            ? newAgent.phone
+                            : `55${newAgent.phone}`;
+                        const agentPayload = {
+                            name: newAgent.name.trim(),
+                            matricula: newAgent.matricula.trim(),
+                            posto_graduacao: newAgent.posto_graduacao,
+                            lotacao: newAgent.lotacao,
+                            viatura: newAgent.viatura.trim(),
+                            phone: normalizedPhone,
+                            observacoes: newAgent.observacoes.trim(),
+                            organization: newAgent.lotacao
+                        };
+                        let savedAgent;
+
                         if (editingAgentId) {
-                            // Atualizar (Update)
-                            const { error: updateError } = await supabase.from('authorized_agents')
-                                .update({
-                                    name: newAgent.name,
-                                    matricula: newAgent.matricula,
-                                    posto_graduacao: newAgent.posto_graduacao,
-                                    lotacao: newAgent.lotacao,
-                                    viatura: newAgent.viatura,
-                                    phone: newAgent.phone.startsWith('55') ? newAgent.phone : `55${newAgent.phone}`,
-                                    observacoes: newAgent.observacoes,
-                                    organization: newAgent.lotacao 
-                                })
-                                .eq('id', editingAgentId);
-                            error = updateError;
+                            // Actualizar e devolver a linha confirmada pelo Supabase.
+                            const { data, error } = await supabase.from('authorized_agents')
+                                .update(agentPayload)
+                                .eq('id', editingAgentId)
+                                .select('*')
+                                .single();
+                            if (error) throw error;
+                            savedAgent = data;
                         } else {
-                            // Inserir (Insert)
-                            const { error: insertError } = await supabase.from('authorized_agents').insert([{
-                                name: newAgent.name,
-                                matricula: newAgent.matricula,
-                                posto_graduacao: newAgent.posto_graduacao,
-                                lotacao: newAgent.lotacao,
-                                viatura: newAgent.viatura,
-                                phone: newAgent.phone.startsWith('55') ? newAgent.phone : `55${newAgent.phone}`,
-                                observacoes: newAgent.observacoes,
-                                organization: newAgent.lotacao 
-                            }]);
-                            error = insertError;
+                            // Inserir e devolver a linha confirmada pelo Supabase.
+                            const { data, error } = await supabase.from('authorized_agents')
+                                .insert(agentPayload)
+                                .select('*')
+                                .single();
+                            if (error) throw error;
+                            savedAgent = data;
                         }
 
-                        if (error) throw error;
+                        if (!savedAgent?.id) {
+                            throw new Error('O Supabase não confirmou o registo. Execute a migração de authorized_agents e tente novamente.');
+                        }
+
                         alert(editingAgentId ? 'Agente atualizado com sucesso!' : 'Agente salvo com sucesso!');
                         setShowAgentModal(false);
                         setEditingAgentId(null);
                         setNewAgent({ name: '', matricula: '', posto_graduacao: '', lotacao: '', viatura: '', phone: '', observacoes: '' });
-                        fetchAgents(); // Atualizar lista
+                        await fetchAgents(); // Actualizar lista após confirmação
                     } catch (err) {
-                        alert('Erro ao salvar agente: ' + err.message);
+                        console.error('Erro ao persistir chefe de viatura:', err);
+                        alert('Não foi possível guardar o chefe de viatura. ' + err.message);
                     } finally {
                         setSavingAgent(false);
                     }

@@ -26,6 +26,7 @@ ALTER TABLE public.authorized_agents
 ALTER TABLE public.authorized_agents ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Staff manage agents" ON public.authorized_agents;
 DROP POLICY IF EXISTS "Authenticated users manage agents" ON public.authorized_agents;
+DROP POLICY IF EXISTS "Staff manage authorized agents" ON public.authorized_agents;
 CREATE POLICY "Staff manage authorized agents" ON public.authorized_agents
   FOR ALL TO authenticated
   USING (EXISTS (SELECT 1 FROM public.staff WHERE id = auth.uid()))
