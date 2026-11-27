@@ -16,7 +16,22 @@ ALTER TABLE public.authorized_agents
   ADD COLUMN IF NOT EXISTS name TEXT,
   ADD COLUMN IF NOT EXISTS phone TEXT,
   ADD COLUMN IF NOT EXISTS organization TEXT,
+  ADD COLUMN IF NOT EXISTS matricula TEXT,
+  ADD COLUMN IF NOT EXISTS posto_graduacao TEXT,
+  ADD COLUMN IF NOT EXISTS lotacao TEXT,
+  ADD COLUMN IF NOT EXISTS viatura TEXT,
+  ADD COLUMN IF NOT EXISTS observacoes TEXT,
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+
+ALTER TABLE public.authorized_agents ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Staff manage agents" ON public.authorized_agents;
+DROP POLICY IF EXISTS "Authenticated users manage agents" ON public.authorized_agents;
+CREATE POLICY "Staff manage authorized agents" ON public.authorized_agents
+  FOR ALL TO authenticated
+  USING (EXISTS (SELECT 1 FROM public.staff WHERE id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.staff WHERE id = auth.uid()));
+GRANT ALL ON public.authorized_agents TO authenticated;
+GRANT ALL ON public.authorized_agents TO service_role;
 
 CREATE TABLE IF NOT EXISTS public.share_links (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

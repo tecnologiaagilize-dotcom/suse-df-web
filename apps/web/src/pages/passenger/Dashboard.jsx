@@ -562,6 +562,9 @@ export default function PassengerDashboard() {
   const handleVoiceModeChange = (newMode) => {
       setVoiceMode(newMode);
       console.log(`Modo de Voz alterado para: ${newMode}`);
+      if (newMode !== 'OFF') {
+          window.dispatchEvent(new Event('suse-voice-activate'));
+      }
       if (newMode === 'OFF') {
           if (navigator.vibrate) navigator.vibrate(50);
       } else if (newMode === 'ACTIVE') {

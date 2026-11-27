@@ -353,13 +353,16 @@ export default function Dashboard() {
       try {
           const { data, error } = await supabase
               .from('authorized_agents')
-              .select('*, share_links(count)')
+              // Não embutir share_links nesta consulta: instalações que ainda
+              // não têm a FK agent_id fazem toda a lista desaparecer.
+              .select('*')
               .order('name', { ascending: true });
           
           if (error) throw error;
           setAgents(data || []);
       } catch (error) {
-          console.error('Erro ao buscar agentes:', error);
+          console.error('Erro ao buscar chefes de viatura:', error);
+          setAgents([]);
       }
   };
 

@@ -615,6 +615,29 @@ export default function VoiceEmergencyListener({
       }
   };
 
+  // Alguns browsers só autorizam SpeechRecognition depois de uma interacção
+  // explícita. Os botões AUTO/ACTIVE emitem este evento no mesmo gesto.
+  useEffect(() => {
+      const activateFromUserGesture = () => {
+          if (!isActive) return;
+
+          if (!recognitionRef.current || speechRecognitionBlockedRef.current) {
+              phraseTriggeredRef.current = false;
+              startPhraseRecognition();
+              return;
+          }
+
+          try {
+              recognitionRef.current.start();
+          } catch (error) {
+              console.debug('[VoiceEmergencyListener] Reconhecimento já activo ou a reiniciar:', error.message);
+          }
+      };
+
+      window.addEventListener('suse-voice-activate', activateFromUserGesture);
+      return () => window.removeEventListener('suse-voice-activate', activateFromUserGesture);
+  }, [isActive]);
+
   // A frase secreta é processada por startPhraseRecognition e não depende de biometria.
 
   // MÓDULO 10 - PATCH 4.2: Watchdogs (Transcrição 12s)
