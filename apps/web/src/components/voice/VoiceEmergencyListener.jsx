@@ -50,6 +50,10 @@ export default function VoiceEmergencyListener({
   const audioContextRef = useRef(null);
   const workletNodeRef = useRef(null);
   const streamRef = useRef(null);
+  const emergencyPhraseRef = useRef(emergencyPhrase);
+  const onEmergencyDetectedRef = useRef(onEmergencyDetected);
+  const speechBufferRef = useRef('');
+  const phraseTriggeredRef = useRef(false);
   
   // Callback Refs (para evitar reinício do efeito)
   const onTranscriptChangeRef = useRef(onTranscriptChange);
@@ -59,6 +63,11 @@ export default function VoiceEmergencyListener({
       onTranscriptChangeRef.current = onTranscriptChange;
       onAnalysisUpdateRef.current = onAnalysisUpdate;
   }, [onTranscriptChange, onAnalysisUpdate]);
+
+  useEffect(() => {
+      emergencyPhraseRef.current = emergencyPhrase;
+      onEmergencyDetectedRef.current = onEmergencyDetected;
+  }, [emergencyPhrase, onEmergencyDetected]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -102,13 +111,6 @@ export default function VoiceEmergencyListener({
                  return;
             }
 
-          // 1. Inicializar Wake Word (TensorFlow.js)
-          await WakeWordService.loadModel();
-          WakeWordService.startListening((word) => {
-              console.log("Wake Word Trigger:", word);
-              handleWakeWordTrigger();
-          });
-          
           setIsOfflineMode(true); 
 
           const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -181,6 +183,10 @@ export default function VoiceEmergencyListener({
 
               // [AUDIO LIVE] Injetar stream no serviço de transmissão
               AudioStreamingService.setStream(stream);
+
+              // O reconhecimento da frase secreta é independente da biometria.
+              // Ao reconhecer a frase, o callback chama exactamente o mesmo SOS do botão.
+              startPhraseRecognition();
 
           } catch (err) {
               console.error("Erro ao obter media stream:", err);
@@ -454,8 +460,10 @@ export default function VoiceEmergencyListener({
       console.log("[IRA-SUSI Shutdown] Iniciando sequência de desligamento seguro (Mod 10.4.3)...");
 
       // 0. Stop Recognizer (Prioridade 0)
+      phraseTriggeredRef.current = true;
       if (recognitionRef.current) {
           try { recognitionRef.current.stop(); } catch(e){}
+          recognitionRef.current = null;
       }
 
       // 1. Parar Worker/Services
@@ -500,96 +508,98 @@ export default function VoiceEmergencyListener({
       console.log("[IRA-SUSI Shutdown] Sequência concluída.");
   };
 
-  // Handler unificado para detecção (Wake Word ou Web Speech)
-  const handleWakeWordTrigger = async () => {
-      if (isAnalyzingRef.current) return;
-
-      console.log("Acionamento por Voz (Wake Word ou Frase) Detectado!");
-      
-      // Pausa reconhecimento Web Speech se estiver rodando
-      if (recognitionRef.current) try { recognitionRef.current.stop(); } catch(e){}
-      
-      setIsAnalyzing(true);
-      isAnalyzingRef.current = true;
-
-      // Recupera áudio do Ring Buffer (últimos 5 segundos)
-      const audioBlob = RingBufferService.getWavBlob(5);
-      
-      if (audioBlob.size < 1000) {
-                  console.warn("Buffer de áudio vazio. Acionando fallback.");
-                  onEmergencyDetected("FALHA_BUFFER_AUDIO");
-                  setIsAnalyzing(false);
-                  isAnalyzingRef.current = false;
-                  return;
-              }
-
-              // Verifica Biometria
-              // ---------------------------------------------------------------------
-
-              // Obter features atuais para comparação local
-              const currentFeatures = AudioFeatureExtractor.getFeatures();
-              const iraRiskLevel = IraSusiCore.getRiskLevel(); // 0 a 1
-
-              // Tentar verificação local primeiro (mais rápida e garante funcionamento offline)
-            const localBiometry = VoiceBiometryService.verifySpeakerIdentityLocal(currentFeatures);
-            
-            // Decisão Tripla: (Texto + Biometria Local + IRA Risk)
-            // Se Biometria Local OK -> Aciona
-            // Se Biometria Local Falha mas IRA Risk Alto -> Aciona (Contexto de Pânico altera a voz)
-            
-            let biometryVerified = localBiometry.isVerified;
-            
-            if (!biometryVerified && iraRiskLevel > 0.6) {
-                console.warn("Biometria Local Falhou (Z-Score alto), mas IRA Risk é ALTO. Voz alterada por stress?");
-                // Se o risco é alto, relaxamos o threshold biométrico
-                if (localBiometry.distance < 4.0) { // Aceita até 4 sigmas se estiver em pânico
-                     console.log("Aceitando biometria degradada devido ao Risco IRA.");
-                     biometryVerified = true;
-                }
-            }
-
-            // --- STRICT MODE BYPASS FOR EXACT SEMANTIC MATCH (v1.3.31) ---
-            // Se a frase foi dita com 100% de precisão (ou > 95%), confiamos que é o usuário,
-            // pois a frase é um segredo (Secret Word). Biometria serve para evitar spoofing em frases comuns,
-            // mas em uma frase secreta exata, o risco de falso negativo (não salvar a vítima) supera o risco de falso positivo.
-            if (!biometryVerified && similarity >= 0.95) {
-                console.warn(`[IRA-SUSI] Semantic Match Extremo (${(similarity*100).toFixed(1)}%). Bypass de Biometria ativado para garantir socorro.`);
-                biometryVerified = true;
-            }
-            // -----------------------------------------------------------
-
-              if (biometryVerified) {
-                   console.log("Biometria Local Confirmada (IRA-Match). ACIONANDO EMERGÊNCIA.");
-                   onEmergencyDetected("COMANDO_VOZ_BIOMETRIA_LOCAL");
-                   return; // Sai cedo, sucesso
-              }
-
-              // Se local falhou, tenta remoto (se houver internet/backend)
-              try {
-                const result = await VoiceBiometryService.verifySpeakerIdentity(audioBlob);
-                
-                // STRICT MODE v1.1: Apenas Biometria Verificada Aciona.
-                // Sem "Fail-Open", sem "Backend Offline".
-                if (result && result.isVerified) {
-                    console.log("Biometria Confirmada (Wake Word). ACIONANDO.");
-                    onEmergencyDetected("COMANDO_VOZ_BIOMETRIA_CONFIRMADA");
-                } else {
-                  console.warn("Biometria Falhou ou Backend Offline. IGNORADO (Strict Mode).");
-                  // Não aciona.
-              }
-            } catch (err) {
-                console.error("Erro na verificação biométrica:", err);
-                // Strict Mode: Erro técnico = Não aciona.
-            } finally {
-          // Garante que a UI destrave
-          setTimeout(() => {
-              if (isMountedRef.current) {
-                setIsAnalyzing(false);
-                isAnalyzingRef.current = false;
-              }
-          }, 3000);
+  const startPhraseRecognition = () => {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+          setError('O reconhecimento de voz não é suportado neste navegador. Use o botão SOS.');
+          return;
       }
-  }; // Closes handleWakeWordTrigger
+
+      if (recognitionRef.current) {
+          try { recognitionRef.current.stop(); } catch (e) {}
+      }
+
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'pt-BR';
+      speechBufferRef.current = '';
+      phraseTriggeredRef.current = false;
+      recognitionRef.current = recognition;
+
+      recognition.onstart = () => {
+          setIsListening(true);
+          setError('');
+      };
+
+      recognition.onresult = (event) => {
+          let newText = '';
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+              newText += ` ${event.results[i][0].transcript}`;
+          }
+
+          const normalizedText = normalizePhrase(`${speechBufferRef.current} ${newText}`).slice(-240);
+          speechBufferRef.current = normalizedText;
+          setTranscript(normalizedText);
+          onTranscriptChangeRef.current?.(normalizedText.slice(-100));
+
+          const target = normalizePhrase(emergencyPhraseRef.current);
+          if (!target || phraseTriggeredRef.current) return;
+
+          const exactMatch = normalizedText.includes(target);
+          const targetWords = target.split(' ');
+          const words = normalizedText.split(' ');
+          let bestSimilarity = exactMatch ? 1 : 0;
+          for (let i = 0; i <= words.length - targetWords.length; i += 1) {
+              const candidate = words.slice(i, i + targetWords.length).join(' ');
+              bestSimilarity = Math.max(bestSimilarity, stringSimilarity.compareTwoStrings(candidate, target));
+          }
+
+          onAnalysisUpdateRef.current?.({
+              voiceDebug: {
+                  text: normalizedText.slice(-100),
+                  target,
+                  similarity: bestSimilarity,
+                  match: exactMatch || bestSimilarity >= 0.85,
+                  timestamp: Date.now()
+              }
+          });
+
+          if (exactMatch || bestSimilarity >= 0.85) {
+              phraseTriggeredRef.current = true;
+              if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+              try { recognition.stop(); } catch (e) {}
+              console.warn('[SUSE-DF] Frase de emergência reconhecida. A iniciar SOS.');
+              onEmergencyDetectedRef.current?.('COMANDO_VOZ_FRASE_SECRETA');
+          }
+      };
+
+      recognition.onerror = (event) => {
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+              setError('Permissão de microfone/reconhecimento de voz negada. Use o botão SOS.');
+              setIsListening(false);
+          }
+      };
+
+      recognition.onend = () => {
+          setIsListening(false);
+          if (isActive && !phraseTriggeredRef.current && recognitionRef.current === recognition) {
+              window.setTimeout(() => {
+                  if (isActive && !phraseTriggeredRef.current && recognitionRef.current === recognition) {
+                      try { recognition.start(); } catch (e) {}
+                  }
+              }, 350);
+          }
+      };
+
+      try {
+          recognition.start();
+      } catch (e) {
+          setError(`Não foi possível iniciar o reconhecimento de voz: ${e.message}`);
+      }
+  };
+
+  // A frase secreta é processada por startPhraseRecognition e não depende de biometria.
 
   // MÓDULO 10 - PATCH 4.2: Watchdogs (Transcrição 12s)
   // FIX: Movido para fora de initAudioCore para respeitar Regras de Hooks

@@ -353,7 +353,7 @@ export default function Dashboard() {
       try {
           const { data, error } = await supabase
               .from('authorized_agents')
-              .select('*, share_tokens(count)')
+              .select('*, share_links(count)')
               .order('name', { ascending: true });
           
           if (error) throw error;
@@ -1034,7 +1034,7 @@ export default function Dashboard() {
                                       </p>
                                   ) : (
                                       filteredAgents.map(agent => {
-                                          const hasLinks = agent.share_tokens && agent.share_tokens[0]?.count > 0;
+                                          const hasLinks = agent.share_links && agent.share_links[0]?.count > 0;
                                           return (
                                               <div key={agent.id} className="flex items-center gap-2 p-3 bg-white rounded-md border border-gray-200 hover:border-blue-400 transition-colors group">
                                                   <label className="flex items-center gap-3 flex-1 cursor-pointer">

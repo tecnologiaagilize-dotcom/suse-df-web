@@ -26,3 +26,10 @@
 - [ ] Publicar `supabase/functions/trigger-emergency` e configurar `ALLOWED_ORIGINS`.
 - [ ] Fazer deploy do `apps/signaling-server` com `SUPABASE_SERVICE_ROLE_KEY` e `SIGNALING_ALLOWED_ORIGINS`.
 - [ ] Configurar TURN antes de depender de áudio WebRTC em redes móveis/corporativas.
+
+## Correcções críticas encontradas nos testes
+
+- [x] Unificar a geração e a leitura dos links policiais na tabela `share_links`; o fluxo anterior misturava `share_tokens` com `share_links` e devolvia links válidos como expirados.
+- [x] Reactivar o reconhecimento contínuo da frase secreta com comparação normalizada/fuzzy e chamar o mesmo fluxo SOS do botão, sem biometria como bloqueio.
+- [ ] Aplicar `backend/fix_police_live_link.sql` no Supabase e repetir o teste do link com um chamado activo.
+- [ ] Testar a frase configurada em Condutor e Passageiro num navegador/dispositivo com permissão de microfone, confirmando a criação do alerta na Central.
