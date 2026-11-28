@@ -8,27 +8,27 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'robots.txt', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'robots.txt', 'apple-touch-icon.png', 'suse-icon.png'],
       manifest: {
         name: 'SUSE-DF Emergência',
         short_name: 'SUSE-DF',
         description: 'Sistema Unificado de Segurança e Emergência do Distrito Federal',
-        theme_color: '#dc2626', // Vermelho emergência
-        background_color: '#1f2937', // Cinza escuro
+        theme_color: '#071A3D', // Azul escuro SUSE
+        background_color: '#071A3D',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
         start_url: '/',
         icons: [
           {
-            src: '/icon.svg',
+            src: '/suse-icon.png',
             sizes: '192x192',
-            type: 'image/svg+xml'
+            type: 'image/png'
           },
           {
-            src: '/icon.svg',
+            src: '/suse-icon.png',
             sizes: '512x512',
-            type: 'image/svg+xml'
+            type: 'image/png'
           }
         ]
       },

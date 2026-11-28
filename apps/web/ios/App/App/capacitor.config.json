@@ -1,0 +1,6 @@
+{
+	"appId": "com.suse.df",
+	"appName": "SUSE DF",
+	"webDir": "dist",
+	"packageClassList": []
+}

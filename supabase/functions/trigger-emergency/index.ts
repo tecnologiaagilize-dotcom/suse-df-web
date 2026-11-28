@@ -29,6 +29,8 @@ serve(async (req) => {
     const latitude = Number(body?.latitude);
     const longitude = Number(body?.longitude);
     const notes = typeof body?.notes === 'string' ? body.notes.slice(0, 2000) : 'Acionado via SOS';
+    const clientEventId = typeof body?.client_event_id === 'string' ? body.client_event_id.slice(0, 120) : null;
+    const detectorVersion = typeof body?.detector_version === 'string' ? body.detector_version.slice(0, 80) : null;
 
     if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
       return json({ error: 'Coordenadas inválidas' }, 422, origin);
@@ -43,12 +45,24 @@ serve(async (req) => {
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) return json({ error: 'Token inválido' }, 401, origin);
 
-    const { data, error } = await supabase.rpc('trigger_emergency_rpc', {
+    let { data, error } = await supabase.rpc('trigger_emergency_rpc', {
       p_trigger_type: triggerType,
       p_latitude: latitude,
       p_longitude: longitude,
-      p_notes: notes
+      p_notes: notes,
+      p_client_event_id: clientEventId,
+      p_detector_version: detectorVersion
     });
+
+    // Compatibilidade durante a janela em que o SQL de idempotência ainda não foi aplicado.
+    if (error) {
+      ({ data, error } = await supabase.rpc('trigger_emergency_rpc', {
+        p_trigger_type: triggerType,
+        p_latitude: latitude,
+        p_longitude: longitude,
+        p_notes: notes
+      }));
+    }
 
     if (error) {
       console.error('[Emergency RPC]', error);

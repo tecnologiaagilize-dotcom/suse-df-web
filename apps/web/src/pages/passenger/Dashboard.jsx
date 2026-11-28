@@ -15,6 +15,8 @@ import GeofenceModal from '../../components/GeofenceModal';
 
 import { GeofenceButton, MenuButton, SOSButton, DashboardStyles } from '../../components/dashboard/DashboardButtons';
 import { VoiceModeButtons } from '../../components/dashboard/VoiceModeButtons'; // Novo Componente
+import useNativeVoiceMonitoring from '../../hooks/useNativeVoiceMonitoring';
+import { isNativeVoiceAvailable } from '../../services/NativeVoiceEmergencyService';
 
 export default function PassengerDashboard() {
   console.log("SUSE-DF PassengerDashboard V1.3.35 - Audio Live Integrated");
@@ -572,6 +574,21 @@ export default function PassengerDashboard() {
       }
   };
 
+  useNativeVoiceMonitoring({
+    user,
+    phrase: emergencyPhrase,
+    enabled: voiceMode !== 'OFF',
+    onTranscript: setVoiceTranscript,
+    onState: (event) => setVoiceStatus(prev => ({ ...prev, isListening: event.state === 'listening' || event.state === 'monitoring', isAnalyzing: event.state === 'confirmed', error: event.state === 'error' ? event.reason : null })),
+    onEmergency: (event) => {
+      setIsEmergencyActive(true);
+      setTerminationStatus('idle');
+      if (event.alertId) setActiveAlertId(event.alertId);
+      setVoiceTranscript('Frase de emergência confirmada');
+      if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+    }
+  });
+
   return (
     <div className={`min-h-screen ${isEmergencyActive ? 'bg-gray-900' : 'bg-gray-100'}`}>
       <DashboardStyles />
@@ -763,7 +780,7 @@ export default function PassengerDashboard() {
                         <div className="absolute opacity-0 pointer-events-none">
                             <VoiceEmergencyListener 
                               emergencyPhrase={emergencyPhrase}
-                              isActive={!isEmergencyActive && voiceMode !== 'OFF'} 
+                              isActive={!isNativeVoiceAvailable() && !isEmergencyActive && voiceMode !== 'OFF'}
                               onTranscriptChange={(text) => setVoiceTranscript(text)}
                               onAnalysisUpdate={handleAnalysisUpdate} 
                               onStatusChange={setVoiceStatus}

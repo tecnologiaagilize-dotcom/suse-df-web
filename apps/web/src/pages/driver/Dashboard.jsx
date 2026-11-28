@@ -13,6 +13,8 @@ import { createEmergency } from '../../services/EmergencyService';
 import { GeofenceButton, MenuButton, SOSButton, DashboardStyles } from '../../components/dashboard/DashboardButtons';
 import { VoiceModeButtons } from '../../components/dashboard/VoiceModeButtons';
 import GeofenceModal from '../../components/GeofenceModal';
+import useNativeVoiceMonitoring from '../../hooks/useNativeVoiceMonitoring';
+import { isNativeVoiceAvailable } from '../../services/NativeVoiceEmergencyService';
 
 export default function DriverDashboard() {
   console.log("SUSE-DF DriverDashboard V1.3.35 - Visual AI Monitor & Robust Voice (Deploy Trigger)");
@@ -562,6 +564,21 @@ export default function DriverDashboard() {
     navigate('/driver/voice-config');
   };
 
+  useNativeVoiceMonitoring({
+    user,
+    phrase: emergencyPhrase,
+    enabled: voiceMode !== 'OFF',
+    onTranscript: setVoiceTranscript,
+    onState: (event) => setVoiceStatus(prev => ({ ...prev, isListening: event.state === 'listening' || event.state === 'monitoring', isAnalyzing: event.state === 'confirmed', error: event.state === 'error' ? event.reason : null })),
+    onEmergency: (event) => {
+      setIsEmergencyActive(true);
+      setTerminationStatus('idle');
+      if (event.alertId) setActiveAlertId(event.alertId);
+      setVoiceTranscript('Frase de emergência confirmada');
+      if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+    }
+  });
+
   const handleHealth = () => {
     navigate('/driver/health');
   };
@@ -734,7 +751,7 @@ export default function DriverDashboard() {
                         <div className="absolute opacity-0 pointer-events-none">
                             <VoiceEmergencyListener 
                               emergencyPhrase={emergencyPhrase}
-                              isActive={!isEmergencyActive && voiceMode !== 'OFF'} 
+                              isActive={!isNativeVoiceAvailable() && !isEmergencyActive && voiceMode !== 'OFF'}
                               onTranscriptChange={(text) => setVoiceTranscript(text)}
                               onAnalysisUpdate={(data) => setIraData(data)} 
                               onStatusChange={setVoiceStatus}
