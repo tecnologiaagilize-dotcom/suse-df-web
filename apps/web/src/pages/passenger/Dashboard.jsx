@@ -14,6 +14,7 @@ import { AudioLiveService } from '../../services/audio/AudioLiveService'; // Imp
 import GeofenceModal from '../../components/GeofenceModal';
 
 import { GeofenceButton, MenuButton, SOSButton, DashboardStyles } from '../../components/dashboard/DashboardButtons';
+import SuseBrandMark from '../../components/branding/SuseBrandMark';
 import { VoiceModeButtons } from '../../components/dashboard/VoiceModeButtons'; // Novo Componente
 import useNativeVoiceMonitoring from '../../hooks/useNativeVoiceMonitoring';
 import { isNativeVoiceAvailable } from '../../services/NativeVoiceEmergencyService';
@@ -595,7 +596,9 @@ export default function PassengerDashboard() {
       <nav className="bg-[#00509d] shadow-sm pb-2">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-24 items-center">
-            <div className="flex flex-col text-white">
+            <div className="flex items-center gap-3 text-white">
+              <SuseBrandMark size="sm" className="rounded-xl bg-white p-0.5 shadow-sm" />
+              <div className="flex flex-col">
               <h1 className="text-lg font-bold flex items-center gap-2 tracking-wide uppercase">
                 PAINEL DO PASSAGEIRO
               </h1>
@@ -605,6 +608,7 @@ export default function PassengerDashboard() {
               <span className="text-[10px] font-bold text-blue-200 mt-0.5 tracking-widest">
                 INDICADOR DE RISCO ACÚSTICO IRA™ V.2.0
               </span>
+              </div>
             </div>
             <div className="flex items-center gap-4 text-white">
               <span className="text-sm mr-4 font-medium">{user?.email}</span>

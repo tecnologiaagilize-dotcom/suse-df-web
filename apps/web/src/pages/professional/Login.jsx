@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, User, Lock, Stethoscope, BadgeCheck } from 'lucide-react';
+import { AlertCircle, User, Lock, BadgeCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import SuseBrandMark from '../../components/branding/SuseBrandMark';
 
 export default function ProfessionalLogin() {
   const [matricula, setMatricula] = useState('');
@@ -40,9 +41,8 @@ export default function ProfessionalLogin() {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
       <div className="max-w-md w-full space-y-8 bg-white p-8 rounded-xl shadow-lg border-t-4 border-blue-600">
         <div className="text-center">
-          <div className="mx-auto bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mb-4">
-            <Stethoscope className="w-8 h-8 text-blue-600" />
-          </div>
+          <SuseBrandMark size="lg" className="mx-auto mb-4 rounded-2xl bg-slate-50 p-1 ring-1 ring-slate-200" />
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">SUSE-DF</p>
           <h2 className="text-3xl font-extrabold text-gray-900">
             Acesso Profissional
           </h2>

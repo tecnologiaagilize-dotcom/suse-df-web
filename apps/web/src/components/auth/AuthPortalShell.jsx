@@ -1,5 +1,6 @@
 import React from 'react';
-import { Activity, ArrowLeft, LockKeyhole, MapPin, Radio, ShieldCheck } from 'lucide-react';
+import { Activity, ArrowLeft, LockKeyhole, MapPin, Radio } from 'lucide-react';
+import SuseBrandMark from '../branding/SuseBrandMark';
 
 const roleCopy = {
   driver: {
@@ -33,11 +34,9 @@ export default function AuthPortalShell({ role, title, subtitle, children, onBac
             </button>
 
             <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-red-300/30 bg-red-600 shadow-lg shadow-red-950/30">
-                <ShieldCheck className="h-8 w-8" strokeWidth={2.2} />
-              </div>
+              <SuseBrandMark size="md" className="rounded-2xl border border-white/20 bg-white/95 p-1 shadow-lg shadow-red-950/30" />
               <div>
-                <p className="text-2xl font-black tracking-[0.18em]">SUSE<span className="text-red-400">™</span></p>
+                <p className="text-2xl font-black tracking-[0.18em]">SUSE-DF</p>
                 <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400">Sistema Unificado de Suporte e Emergência</p>
               </div>
             </div>
@@ -76,8 +75,8 @@ export default function AuthPortalShell({ role, title, subtitle, children, onBac
           <div className="w-full max-w-md">
             <div className="mb-8 flex items-center justify-between lg:hidden">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-600 text-white"><ShieldCheck className="h-6 w-6" /></div>
-                <div><p className="font-black tracking-[0.16em] text-slate-900">SUSE<span className="text-red-600">™</span></p><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Acesso seguro</p></div>
+                <SuseBrandMark size="sm" className="rounded-xl bg-slate-50 p-0.5 ring-1 ring-slate-200" />
+                <div><p className="font-black tracking-[0.16em] text-slate-900">SUSE-DF</p><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Acesso seguro</p></div>
               </div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500" />Online</div>
             </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { ShieldAlert } from 'lucide-react';
+import SuseBrandMark from '../components/branding/SuseBrandMark';
 
 export default function Login() {
   const [matricula, setMatricula] = useState('');
@@ -56,10 +56,8 @@ export default function Login() {
     <div className="min-h-screen bg-gray-100 flex items-center justify-center">
       <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <ShieldAlert className="text-red-600" />
-            SUSE-DF
-          </h1>
+          <SuseBrandMark size="lg" className="mb-3 rounded-2xl bg-slate-50 p-1 ring-1 ring-slate-200" />
+          <h1 className="text-2xl font-bold text-gray-900">SUSE-DF</h1>
           <p className="mt-2 text-sm text-gray-600">
             Sistema Unificado de Segurança e Emergência v1.3.10
           </p>

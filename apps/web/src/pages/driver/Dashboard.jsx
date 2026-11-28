@@ -11,6 +11,7 @@ import OfflineQueueService from '../../services/OfflineQueueService';
 import { createEmergency } from '../../services/EmergencyService';
 
 import { GeofenceButton, MenuButton, SOSButton, DashboardStyles } from '../../components/dashboard/DashboardButtons';
+import SuseBrandMark from '../../components/branding/SuseBrandMark';
 import { VoiceModeButtons } from '../../components/dashboard/VoiceModeButtons';
 import GeofenceModal from '../../components/GeofenceModal';
 import useNativeVoiceMonitoring from '../../hooks/useNativeVoiceMonitoring';
@@ -589,7 +590,9 @@ export default function DriverDashboard() {
       <nav className="bg-[#00509d] shadow-sm text-white pb-2">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-20 items-center">
-            <div className="flex flex-col">
+            <div className="flex items-center gap-3">
+              <SuseBrandMark size="sm" className="rounded-xl bg-white p-0.5 shadow-sm" />
+              <div className="flex flex-col">
               <h1 className="text-lg font-bold flex items-center gap-2 tracking-wide uppercase">
                 PAINEL DO CONDUTOR
               </h1>
@@ -599,6 +602,7 @@ export default function DriverDashboard() {
               <span className="text-[10px] font-bold text-blue-200 mt-0.5 tracking-widest">
                 INDICADOR DE RISCO ACÚSTICO IRA™ V.2.0
               </span>
+              </div>
             </div>
             <div className="flex items-center gap-4">
               <span className="text-sm text-blue-100 hidden sm:block">{user?.email}</span>

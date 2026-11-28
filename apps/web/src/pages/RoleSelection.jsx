@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Car, User, ShieldAlert } from 'lucide-react';
+import { Car, User } from 'lucide-react';
+import SuseBrandMark from '../components/branding/SuseBrandMark';
 
 export default function RoleSelection() {
   const navigate = useNavigate();
@@ -10,11 +11,9 @@ export default function RoleSelection() {
       <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-2xl shadow-2xl border border-gray-100">
         <div className="text-center">
           <div className="flex justify-center mb-4">
-            <div className="p-3 bg-red-100 rounded-full">
-              <ShieldAlert className="h-12 w-12 text-red-600" />
-            </div>
+            <SuseBrandMark size="xl" className="rounded-2xl bg-slate-50 p-1 shadow-lg ring-1 ring-slate-200" />
           </div>
-          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">SUSE™</h1>
+          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">SUSE-DF</h1>
           <p className="mt-2 text-sm text-gray-500 font-medium uppercase tracking-widest">
             Sistema Unificado de Suporte e Emergência
           </p>

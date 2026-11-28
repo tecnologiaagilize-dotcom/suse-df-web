@@ -6,6 +6,7 @@ import {
   Stethoscope, Users, Calendar, QrCode, FileText, 
   LogOut, UserCheck, AlertCircle, Search 
 } from 'lucide-react';
+import SuseBrandMark from '../../components/branding/SuseBrandMark';
 
 export default function ProfessionalDashboard() {
   const { user, signOut } = useAuth();
@@ -67,7 +68,9 @@ export default function ProfessionalDashboard() {
       <nav className="bg-blue-600 shadow-sm text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-20 items-center">
-            <div className="flex flex-col">
+            <div className="flex items-center gap-3">
+              <SuseBrandMark size="sm" className="rounded-xl bg-white p-0.5 shadow-sm" />
+              <div className="flex flex-col">
               <h1 className="text-lg font-bold flex items-center gap-2 tracking-wide uppercase">
                 PORTAL DO PROFISSIONAL
               </h1>
@@ -77,6 +80,7 @@ export default function ProfessionalDashboard() {
               <span className="text-[10px] font-bold text-blue-200 mt-0.5 tracking-widest">
                 INDICADOR DE RISCO ACÚSTICO IRA™ V.2.0
               </span>
+              </div>
             </div>
             <div className="flex items-center gap-4">
               <div className="text-right hidden sm:block text-blue-100">

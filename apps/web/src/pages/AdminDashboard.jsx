@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { LogOut, MapPin, AlertTriangle, CheckCircle, UserPlus, X, Play, Clock, Timer, Phone, Mail, Car, User, Share2, Eye, Shield, Copy, ExternalLink, Map, Plus, Briefcase, FileText, Truck, Save, Edit, Trash2, Maximize2, Minimize2 } from 'lucide-react';
+import SuseBrandMark from '../components/branding/SuseBrandMark';
 import { useNavigate } from 'react-router-dom';
 import TrackingMap from '../components/map/TrackingMap'; 
 import { ProgressiveTimer, StaticDuration } from '../components/common/Timers';
@@ -585,12 +586,14 @@ export default function Dashboard() {
       {/* Header */}
       <header className="bg-white shadow-sm z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-          <div className="flex flex-col">
+          <div className="flex items-center gap-3">
+            <SuseBrandMark size="sm" className="rounded-xl bg-slate-50 p-0.5 ring-1 ring-slate-200" />
+            <div className="flex flex-col">
             <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <AlertTriangle className="text-red-600" />
               Central de Monitoramento
             </h1>
             <span className="text-xs text-gray-500 font-mono ml-8">SUSE-v1.3.10</span>
+            </div>
           </div>
           <div className="flex items-center gap-4">
             {(userRole === 'admin' || userRole === 'master' || userRole === 'supervisor') && (
